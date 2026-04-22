@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bienestar con IA</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-light: #F8F8F8;
+            --deep-purple: #673AB7;
+            --accent-purple: #E0D7FF;
+        }
+        body { font-family: sans-serif; display: flex; justify-content: center; margin: 0; background: #fff; }
+        .mobile-container { width: 100%; max-width: 400px; padding: 20px; }
+        .header-title { text-align: center; font-weight: bold; margin-bottom: 20px; text-transform: lowercase; }
+        .grid-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .input-card { background: var(--bg-light); padding: 15px; border-radius: 15px; border: 1px solid #eee; }
+        .input-card label { display: block; font-size: 11px; color: #666; font-weight: bold; margin-bottom: 5px; }
+        .input-card input { width: 100%; border: none; background: transparent; font-size: 18px; font-weight: bold; outline: none; }
+        .btn-main { width: 100%; background: #000; color: #fff; padding: 15px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; }
+        
+        /* Animación de Carga */
+        #section-loading { display: none; text-align: center; margin-top: 30px; }
+        .loader-ring { 
+            width: 60px; height: 60px; border: 6px solid var(--accent-purple); 
+            border-top: 6px solid var(--deep-purple); border-radius: 50%; 
+            animation: spin 1s linear infinite; margin: 0 auto 15px; 
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .proc-card { background: var(--bg-light); padding: 15px; border-radius: 12px; text-align: left; }
+        .proc-row { background: #fff; padding: 10px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+        .check { width: 18px; height: 18px; background: var(--deep-purple); color: #fff; border-radius: 4px; display: none; justify-content: center; align-items: center; font-size: 10px; }
+
+        /* Resultados */
+        #section-results { display: none; margin-top: 30px; background: var(--bg-light); padding: 20px; border-radius: 20px 20px 0 0; }
+        .res-card { background: #fff; padding: 15px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; }
+    </style>
+</head>
+<body>
+<div class="mobile-container">
+    <div class="header-title">bienestar con IA</div>
+    <div class="grid-inputs">
+        <div class="input-card"><label>Horas de sueño</label><input type="number" id="sueno" value="0"></div>
+        <div class="input-card"><label>Nivel de estrés</label><input type="number" id="estres" value="0"></div>
+        <div class="input-card"><label>Actividad física</label><input type="number" id="actividad" value="0"></div>
+    </div>
+    <button class="btn-main" onclick="procesar()">Guardar registro</button>
+
+    <div id="section-loading">
+        <div class="loader-ring"></div>
+        <div class="proc-card">
+            <p style="font-size: 12px; font-weight: bold; margin-bottom: 8px;">Procesamiento de Datos</p>
+            <div class="proc-row">
+                <span id="proc-text">procesando...</span>
+                <div id="proc-check" class="check">✓</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="section-results">
+        <p style="font-weight: bold; font-size: 14px;">Resultados del Análisis</p>
+        <div class="res-card">
+            <div>
+                <small style="color: #888; font-size: 10px;">Nivel de Bienestar</small>
+                <div id="res-nivel" style="font-weight: bold; color: var(--deep-purple);">---</div>
+            </div>
+            <div style="font-weight: bold;"><span id="res-valor">0</span>/300</div>
+            <div class="check" style="display: flex;">✓</div>
+        </div>
+        <canvas id="chart-res" style="margin-top: 20px; max-height: 150px;"></canvas>
+    </div>
+</div>
+
+<script>
+let chart;
+function procesar() {
+    document.getElementById("section-results").style.display = "none";
+    document.getElementById("section-loading").style.display = "block";
+    document.getElementById("proc-text").innerText = "procesando...";
+    document.getElementById("proc-check").style.display = "none";
+
+    setTimeout(() => {
+        document.getElementById("proc-text").innerText = "procesamiento completo";
+        document.getElementById("proc-check").style.display = "flex";
+        setTimeout(enviarDatos, 700);
+    }, 1500);
+}
+
+function enviarDatos() {
+    const data = {
+        sueno: document.getElementById("sueno").value,
+        estres: document.getElementById("estres").value,
+        actividad: document.getElementById("actividad").value
+    };
+
+    fetch("/predict", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(data)
+    })
+    .then(r => r.json())
+    .then(res => {
+        document.getElementById("section-loading").style.display = "none";
+        document.getElementById("section-results").style.display = "block";
+        const val = Math.round(res.prediccion);
+        document.getElementById("res-valor").innerText = val;
+        document.getElementById("res-nivel").innerText = val > 200 ? "ALTO" : val > 120 ? "MEDIO" : "BAJO";
+        
+        const ctx = document.getElementById("chart-res").getContext("2d");
+        if(chart) chart.destroy();
+        chart = new Chart(ctx, {
+            type: 'doughnut',
+            data: { datasets: [{ data: [val, 300-val], backgroundColor: ['#673AB7', '#E0E0E0'], borderWidth: 0 }] },
+            options: { cutout: '80%' }
+        });
+    })
+    .catch(e => {
+        alert("Error de conexión con el servidor");
+        document.getElementById("section-loading").style.display = "none";
+    });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bienestar con IA</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { 
+            --bg: #F5F5F5; --card-inner: #FFFFFF; --container: #E0E0E0; 
+            --accent: #673AB7; --text-gray: #757575;
+        }
+
+        body { font-family: -apple-system, sans-serif; background: #fff; margin: 0; display: flex; justify-content: center; color: #333; }
+        .mobile-frame { width: 100%; max-width: 400px; min-height: 100vh; position: relative; padding-bottom: 40px; }
+
+        .search-bar { padding: 15px; margin-top: 10px; }
+        .search-input { width: 100%; background: #F0F0F0; border: none; padding: 12px; border-radius: 10px; font-size: 0.9em; }
+
+        /* Contenedor de Entrada - Siempre visible */
+        .main-container { background: #E9E9E9; margin: 15px; padding: 20px; border-radius: 15px; }
+        .section-label { background: #fff; display: inline-block; padding: 5px 15px; border-radius: 20px; font-size: 0.7em; font-weight: 800; margin-bottom: 15px; }
+        
+        .grid-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .input-item { background: #fff; padding: 15px; border-radius: 12px; }
+        .input-item label { display: block; font-size: 0.65em; font-weight: 700; color: var(--text-gray); margin-bottom: 4px; }
+        .input-item input { width: 100%; border: none; font-size: 1.2em; font-weight: 700; outline: none; }
+
+        .btn-save { width: 100%; background: #000; color: #fff; padding: 15px; border: none; border-radius: 12px; font-weight: 700; cursor: pointer; }
+
+        /* Estados intermedios */
+        #loader-container { display: none; text-align: center; margin: 20px 0; }
+        .circular-loader { 
+            width: 40px; height: 40px; border: 4px solid #E0E0E0; border-top: 4px solid var(--accent); 
+            border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        #processing-card { display: none; background: #E9E9E9; margin: 15px; padding: 15px; border-radius: 15px; }
+        .check-row { background: #fff; padding: 12px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; }
+
+        /* Área de resultados - Aparece abajo */
+        #results-area { display: none; animation: slideUp 0.4s ease-out; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        .results-header { font-size: 0.75em; font-weight: 800; margin: 20px 15px 10px; color: #000; text-transform: uppercase; }
+        .result-box { background: #fff; margin: 0 15px; padding: 20px; border-radius: 15px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #eee; }
+        .chart-box { width: 150px; margin: 20px auto; }
+        
+        .grid-advice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px; }
+        .advice-card { background: #E9E9E9; padding: 15px; border-radius: 15px; min-height: 130px; border-left: 4px solid transparent; }
+        .advice-card .tag { background: #fff; padding: 4px 10px; border-radius: 8px; font-size: 0.6em; font-weight: 800; margin-bottom: 8px; display: inline-block; }
+        .advice-card p { font-size: 0.72em; margin: 0; color: #555; line-height: 1.4; }
+
+        .btn-reset { width: calc(100% - 30px); background: #f0f0f0; border: 1px solid #ddd; padding: 12px; border-radius: 12px; margin: 10px 15px; font-weight: 700; cursor: pointer; color: #666; }
+
+        .check-box { background: var(--accent); color: white; width: 20px; height: 20px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+    </style>
+</head>
+<body>
+
+<div class="mobile-frame">
+    <div class="search-bar"><input type="text" class="search-input" placeholder="🔍 Buscar"></div>
+
+    <div class="main-container">
+        <div class="section-label">DATOS:</div>
+        <div class="grid-inputs">
+            <div class="input-item">
+                <label>Horas de sueño</label>
+                <input type="number" id="sueno" value="0" step="0.5" onfocus="if(this.value==='0')this.value='';">
+            </div>
+            <div class="input-item">
+                <label>Nivel de estrés</label>
+                <input type="number" id="estres" value="0" onfocus="if(this.value==='0')this.value='';">
+            </div>
+            <div class="input-item" style="grid-column: span 2;">
+                <label>Actividad física (Hrs)</label>
+                <input type="number" id="actividad" value="0" step="0.1" onfocus="if(this.value==='0')this.value='';">
+            </div>
+        </div>
+        <button class="btn-save" id="btn-analizar" onclick="iniciarProceso()">Analizar registro</button>
+    </div>
+
+    <div id="loader-container">
+        <div class="circular-loader"></div>
+    </div>
+
+    <div id="processing-card">
+        <div class="check-row">
+            <span id="proc-text" style="font-size: 0.8em; font-weight: 600; color: #555;">Procesando datos...</span>
+            <div class="check-box" id="proc-check" style="background: #ccc;">✓</div>
+        </div>
+    </div>
+
+    <div id="results-area">
+        <div class="results-header">Resultado del análisis</div>
+        
+        <div class="result-box">
+            <div>
+                <small style="color:var(--text-gray); font-size: 0.65em;">Bienestar General</small><br>
+                <span id="res-estado" style="font-weight: 800; font-size: 1.1em;">---</span>
+            </div>
+            <div style="font-weight: 800;"><span id="res-puntos">0</span>/300</div>
+            <div class="check-box" id="res-check-color">✓</div>
+        </div>
+
+        <div class="chart-box"><canvas id="grafico"></canvas></div>
+
+        <div class="grid-advice">
+            <div class="advice-card" id="card-alerta"><div class="tag">alertas</div><p id="alert-txt"></p></div>
+            <div class="advice-card" id="card-consejo"><div class="tag">consejos</div><p id="cons-txt"></p></div>
+        </div>
+
+        <button class="btn-reset" onclick="limpiarTodo()">Limpiar y nuevos datos</button>
+    </div>
+</div>
+
+<script>
+let myChart = null;
+
+function generarComentarios(puntaje, sueno, estres, actividad) {
+    let nivel = puntaje > 210 ? "optimo" : (puntaje > 130 ? "medio" : "critico");
+    let alerta = "", consejo = "";
+
+    if (sueno < 6) {
+        alerta = "⚠️ Poco descanso. Tu cerebro no ha recuperado energía suficiente.";
+        consejo = "Hoy evita decisiones complejas y busca dormir temprano.";
+    } else if (estres > 7) {
+        alerta = "📈 Estrés elevado. Tu sistema nervioso está sobrecargado.";
+        consejo = "Realiza pausas de 5 min cada hora para respirar profundo.";
+    } else if (actividad < 0.3) {
+        alerta = "🚶 Falta de movimiento. Tu metabolismo está en modo ahorro.";
+        consejo = "Camina al menos 15 minutos para reactivar tu circulación.";
+    } else {
+        if (nivel === "optimo") {
+            alerta = "🌟 ¡Excelente equilibrio! Estás en tu mejor momento físico.";
+            consejo = "Mantén este ritmo, es el ideal para tu salud a largo plazo.";
+        } else if (nivel === "medio") {
+            alerta = "⚖️ Estado estable. Hay fatiga pero aún eres funcional.";
+            consejo = "No te sobreexijas hoy; mantén una intensidad moderada.";
+        } else {
+            alerta = "🚨 Alerta crítica. Tus reservas están bajo el mínimo.";
+            consejo = "Prioriza el descanso total y cancela tareas agotadoras.";
+        }
+    }
+    return { alerta, consejo, nivel };
+}
+
+function iniciarProceso() {
+    // No ocultamos la entrada, solo mostramos carga
+    document.getElementById("results-area").style.display = "none";
+    document.getElementById("loader-container").style.display = "block";
+    document.getElementById("btn-analizar").innerText = "Actualizando...";
+
+    const vSueno = parseFloat(document.getElementById("sueno").value) || 0;
+    const vEstres = parseFloat(document.getElementById("estres").value) || 0;
+    const vActividad = parseFloat(document.getElementById("actividad").value) || 0;
+
+    fetch("/predict", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ sueno: vSueno, estres: vEstres, actividad: vActividad })
+    })
+    .then(r => r.json())
+    .then(data => {
+        setTimeout(() => {
+            document.getElementById("loader-container").style.display = "none";
+            document.getElementById("processing-card").style.display = "block";
+            
+            setTimeout(() => {
+                document.getElementById("processing-card").style.display = "none";
+                document.getElementById("results-area").style.display = "block";
+                document.getElementById("btn-analizar").innerText = "Analizar registro";
+
+                const p = Math.round(data.prediccion);
+                const info = generarComentarios(p, vSueno, vEstres, vActividad);
+
+                document.getElementById("res-puntos").innerText = p;
+                document.getElementById("res-estado").innerText = info.nivel.toUpperCase();
+                
+                let color = info.nivel === "optimo" ? "#00C853" : (info.nivel === "medio" ? "#673AB7" : "#FF5252");
+                
+                document.getElementById("res-estado").style.color = color;
+                document.getElementById("res-check-color").style.background = color;
+                document.getElementById("card-alerta").style.borderColor = color;
+                document.getElementById("card-consejo").style.borderColor = color;
+                document.getElementById("alert-txt").innerText = info.alerta;
+                document.getElementById("cons-txt").innerText = info.consejo;
+
+                if(myChart) myChart.destroy();
+                myChart = new Chart(document.getElementById("grafico"), {
+                    type: 'doughnut',
+                    data: { datasets: [{ data: [p, Math.max(0, 300-p)], backgroundColor: [color, '#eee'], borderWidth: 0, borderRadius: 8 }] },
+                    options: { cutout: '85%', plugins: { legend: { display: false } } }
+                });
+                
+                // Hacer scroll automático hacia los resultados
+                window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+            }, 800);
+        }, 1000);
+    })
+    .catch(() => {
+        document.getElementById("loader-container").style.display = "none";
+        document.getElementById("btn-analizar").innerText = "Analizar registro";
+    });
+}
+
+function limpiarTodo() {
+    document.getElementById("results-area").style.display = "none";
+    document.getElementById("sueno").value = "0";
+    document.getElementById("estres").value = "0";
+    document.getElementById("actividad").value = "0";
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+</script>
+</body>
+</html>
